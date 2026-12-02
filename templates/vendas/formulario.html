@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title|default:"Registrar venda" }}{% endblock %}
+{% block breadcrumb %}Vendas a prazo <span class="breadcrumb-separator">/</span> {{ page_title|default:"Nova venda" }}{% endblock %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">CREDIÁRIO</p><h1>{{ page_title|default:"Registrar venda" }}</h1><p class="page-description">Informe o cliente e os dados da venda a prazo.</p></div></section>
+<section class="panel form-panel">
+    {% if form %}
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">{% for field in form %}<div class="form-field {% if field.errors %}has-error{% endif %}">{{ field.label_tag }}{{ field }}{% if field.help_text %}<small class="field-help">{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}</div>
+        <div class="form-actions">{% if cancel_url %}<a class="button button-secondary" href="{{ cancel_url }}">Cancelar</a>{% endif %}<button class="button button-primary" type="submit">Salvar venda</button></div>
+    </form>
+    {% else %}<div class="empty-state"><span class="empty-icon" aria-hidden="true">i</span><strong>Formulário indisponível</strong><p>A view precisa fornecer um Django Form para registrar vendas.</p></div>{% endif %}
+</section>
+{% endblock %}

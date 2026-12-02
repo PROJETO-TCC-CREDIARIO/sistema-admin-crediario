@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Visão geral{% endblock %}
+{% block breadcrumb %}Visão geral{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ACOMPANHAMENTO DO NEGÓCIO</p>
+        <h1>Visão geral</h1>
+        <p class="page-description">Acompanhe os principais números e movimentações do crediário.</p>
+    </div>
+    <a class="button button-primary" {% if actions.cliente_create %}href="{{ actions.cliente_create }}"{% else %}aria-disabled="true" title="Ação disponível quando a rota de cadastro for implementada"{% endif %}>
+        <span aria-hidden="true">＋</span> Novo cliente
+    </a>
+</section>
+
+<section class="metric-grid" aria-label="Indicadores financeiros">
+    <article class="metric-card">
+        <div class="metric-top"><span class="metric-label">Clientes cadastrados</span><span class="metric-icon icon-blue" aria-hidden="true">♙</span></div>
+        <strong class="metric-value">{{ metrics.client_count|default:"—" }}</strong>
+        <span class="metric-footnote">Total de clientes</span>
+    </article>
+    <article class="metric-card">
+        <div class="metric-top"><span class="metric-label">Total a receber</span><span class="metric-icon icon-violet" aria-hidden="true">R$</span></div>
+        <strong class="metric-value">{% if metrics.receivable_total != None %}R$ {{ metrics.receivable_total|floatformat:2 }}{% else %}—{% endif %}</strong>
+        <span class="metric-footnote">Saldo em aberto</span>
+    </article>
+    <article class="metric-card">
+        <div class="metric-top"><span class="metric-label">Pagamentos recebidos</span><span class="metric-icon icon-green" aria-hidden="true">↙</span></div>
+        <strong class="metric-value">{% if metrics.payments_total != None %}R$ {{ metrics.payments_total|floatformat:2 }}{% else %}—{% endif %}</strong>
+        <span class="metric-footnote">Total registrado</span>
+    </article>
+    <article class="metric-card">
+        <div class="metric-top"><span class="metric-label">Clientes inadimplentes</span><span class="metric-icon icon-orange" aria-hidden="true">!</span></div>
+        <strong class="metric-value">{{ metrics.overdue_clients|default:"—" }}</strong>
+        <span class="metric-footnote">Com valores em atraso</span>
+    </article>
+</section>
+
+<section class="quick-actions" aria-label="Ações rápidas">
+    <div class="section-heading"><div><h2>Ações rápidas</h2><p>Acesse as tarefas mais comuns.</p></div></div>
+    <div class="action-grid">
+        <a class="action-card" {% if actions.cliente_create %}href="{{ actions.cliente_create }}"{% else %}aria-disabled="true" title="Ação disponível quando a rota de cadastro for implementada"{% endif %}>
+            <span class="action-icon icon-blue" aria-hidden="true">＋</span><span><strong>Cadastrar cliente</strong><small>Adicionar um novo cadastro</small></span><span class="action-arrow" aria-hidden="true">›</span>
+        </a>
+        <a class="action-card" {% if actions.venda_create %}href="{{ actions.venda_create }}"{% else %}aria-disabled="true" title="Ação disponível quando a rota de vendas for implementada"{% endif %}>
+            <span class="action-icon icon-violet" aria-hidden="true">▤</span><span><strong>Registrar venda</strong><small>Lançar uma venda a prazo</small></span><span class="action-arrow" aria-hidden="true">›</span>
+        </a>
+        <a class="action-card" {% if actions.pagamento_create %}href="{{ actions.pagamento_create }}"{% else %}aria-disabled="true" title="Ação disponível quando a rota de pagamentos for implementada"{% endif %}>
+            <span class="action-icon icon-green" aria-hidden="true">↙</span><span><strong>Registrar pagamento</strong><small>Dar baixa em um recebimento</small></span><span class="action-arrow" aria-hidden="true">›</span>
+        </a>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="section-heading section-heading-inline">
+        <div><h2>Últimas movimentações</h2><p>Vendas e pagamentos registrados recentemente.</p></div>
+        {% if navigation.vendas %}<a class="text-link" href="{{ navigation.vendas }}">Ver vendas <span aria-hidden="true">→</span></a>{% endif %}
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Movimentação</th><th>Cliente</th><th>Data</th><th>Valor</th><th>Situação</th></tr></thead>
+            <tbody>
+                {% for movement in movements %}
+                <tr>
+                    <td><span class="movement-type"><span class="type-dot {% if movement.kind == 'pagamento' %}dot-green{% else %}dot-blue{% endif %}"></span>{{ movement.label }}</span></td>
+                    <td class="table-primary">{{ movement.client_name }}</td>
+                    <td>{{ movement.date|date:"d/m/Y" }}</td>
+                    <td class="amount">{% if movement.kind == 'pagamento' %}−{% else %}+{% endif %} R$ {{ movement.amount|floatformat:2 }}</td>
+                    <td><span class="status status-{{ movement.status_style|default:'neutral' }}">{{ movement.status }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5"><div class="empty-state compact"><span class="empty-icon" aria-hidden="true">↗</span><strong>Nenhuma movimentação por enquanto</strong><p>As movimentações aparecerão aqui quando forem registradas.</p></div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

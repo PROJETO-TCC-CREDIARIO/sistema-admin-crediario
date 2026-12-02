@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title|default:"Cadastro de cliente" }}{% endblock %}
+{% block breadcrumb %}{% if list_url %}<a href="{{ list_url }}">Clientes</a>{% else %}Clientes{% endif %} <span class="breadcrumb-separator">/</span> {{ page_title|default:"Cadastro" }}{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">CADASTROS</p><h1>{{ page_title|default:"Cadastrar cliente" }}</h1><p class="page-description">Preencha os dados para manter o cadastro do cliente atualizado.</p></div>
+</section>
+<section class="panel form-panel">
+    {% if form %}
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+            {% for field in form %}
+            <div class="form-field {% if field.errors %}has-error{% endif %} {% if field.field.widget.attrs.class %}{{ field.field.widget.attrs.class }}{% endif %}">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.help_text %}<small class="field-help">{{ field.help_text }}</small>{% endif %}
+                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        <div class="form-actions">
+            {% if cancel_url %}<a class="button button-secondary" href="{{ cancel_url }}">Cancelar</a>{% endif %}
+            <button class="button button-primary" type="submit">Salvar cliente</button>
+        </div>
+    </form>
+    {% else %}
+    <div class="empty-state"><span class="empty-icon" aria-hidden="true">i</span><strong>Formulário indisponível</strong><p>A view precisa fornecer um Django Form para habilitar o cadastro.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

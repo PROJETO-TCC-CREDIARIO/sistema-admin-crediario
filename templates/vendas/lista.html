@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Vendas a prazo{% endblock %}
+{% block breadcrumb %}Vendas a prazo{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">CREDIÁRIO</p><h1>Vendas a prazo</h1><p class="page-description">Acompanhe valores vendidos, recebidos e em aberto.</p></div>
+    {% if create_url %}<a class="button button-primary" href="{{ create_url }}"><span aria-hidden="true">＋</span> Registrar venda</a>{% else %}<button class="button button-primary" type="button" disabled title="A rota de vendas ainda não foi implementada"><span aria-hidden="true">＋</span> Registrar venda</button>{% endif %}
+</section>
+<section class="panel">
+    <div class="toolbar toolbar-simple"><span class="result-count">{% if vendas %}{{ vendas|length }} venda{{ vendas|length|pluralize }}{% else %}Vendas registradas{% endif %}</span></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Cliente</th><th>Data da venda</th><th>Valor total</th><th>Valor pago</th><th>Saldo devedor</th><th>Situação</th></tr></thead>
+            <tbody>
+                {% for venda in vendas %}
+                <tr>
+                    <td class="table-primary">{{ venda.cliente_nome|default:venda.client_name|default:venda.cliente }}</td>
+                    <td>{{ venda.data|default:venda.date|date:"d/m/Y" }}</td>
+                    <td class="amount">R$ {{ venda.valor_total|default:venda.total|floatformat:2 }}</td>
+                    <td>R$ {{ venda.valor_pago|default:venda.paid|floatformat:2 }}</td>
+                    <td class="amount">R$ {{ venda.saldo_devedor|default:venda.balance|floatformat:2 }}</td>
+                    <td><span class="status status-{{ venda.status_style|default:'neutral' }}">{{ venda.situacao|default:venda.status|default:"—" }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6"><div class="empty-state"><span class="empty-icon" aria-hidden="true">▤</span><strong>Nenhuma venda registrada</strong><p>As vendas a prazo aparecerão aqui quando forem cadastradas.</p></div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
