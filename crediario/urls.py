@@ -17,6 +17,13 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path
 
+from core import views
+
 urlpatterns = [
+    path('', views.dashboard, name='dashboard'),
+    path('clientes/', views.clientes_lista, name='clientes_lista'),
+    path('vendas/', views.vendas_lista, name='vendas_lista'),
+    path('pagamentos/', views.pagamentos_lista, name='pagamentos_lista'),
+    path('inadimplencia/', views.inadimplencia_lista, name='inadimplencia_lista'),
     path('admin/', admin.site.urls),
 ]
