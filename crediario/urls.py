@@ -14,12 +14,25 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
+from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from core import views
 
 urlpatterns = [
+    path(
+        'login/',
+        LoginView.as_view(template_name='registration/login.html'),
+        name='login',
+    ),
+    path(
+        'logout/',
+        LogoutView.as_view(next_page='login'),
+        name='logout',
+    ),
     path('', views.dashboard, name='dashboard'),
     path('clientes/', views.clientes_lista, name='clientes_lista'),
     path('clientes/novo/', views.cliente_criar, name='cliente_criar'),
@@ -34,3 +47,9 @@ urlpatterns = [
     path('inadimplencia/', views.inadimplencia_lista, name='inadimplencia_lista'),
     path('admin/', admin.site.urls),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(
+        settings.STATIC_URL,
+        document_root=settings.STATICFILES_DIRS[0],
+    )
