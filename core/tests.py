@@ -40,6 +40,97 @@ class TemplatePageTests(TestCase):
                 self.assertTemplateUsed(response, template_name)
 
 
+class DashboardMetricsTests(TestCase):
+    def test_dashboard_shows_zero_counts_when_there_are_no_records(self):
+        response = self.client.get(reverse("dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["metrics"],
+            {
+                "client_count": 0,
+                "receivable_total": Decimal("0.00"),
+                "payments_total": Decimal("0.00"),
+                "overdue_clients": 0,
+            },
+        )
+        self.assertContains(
+            response,
+            '<strong class="metric-value">0</strong>',
+            count=2,
+        )
+        self.assertEqual(response.context["movements"], [])
+
+    def test_dashboard_uses_real_balances_payments_clients_and_movements(self):
+        hoje = timezone.localdate()
+        cliente = Cliente.objects.create(nome="Cliente inadimplente")
+        venda = Venda.objects.create(
+            cliente=cliente,
+            data_venda=hoje - timedelta(days=60),
+            valor_total=Decimal("60.00"),
+            quantidade_parcelas=2,
+            primeiro_vencimento=hoje - timedelta(days=60),
+        )
+        parcela = venda.parcelas.get(numero=1)
+        Pagamento.objects.create(
+            parcela=parcela,
+            valor=Decimal("10.00"),
+            data_pagamento=hoje,
+        )
+        pagamento_cancelado = Pagamento.objects.create(
+            parcela=parcela,
+            valor=Decimal("5.00"),
+            data_pagamento=hoje,
+        )
+        pagamento_cancelado.cancelar("Lançamento duplicado")
+
+        cliente_inativo = Cliente.objects.create(nome="Cliente inativo")
+        cliente_inativo_venda = Venda.objects.create(
+            cliente=cliente_inativo,
+            data_venda=hoje - timedelta(days=2),
+            valor_total=Decimal("20.00"),
+            quantidade_parcelas=1,
+            primeiro_vencimento=hoje - timedelta(days=1),
+        )
+        cliente_inativo.ativo = False
+        cliente_inativo.save(update_fields={"ativo"})
+        Cliente.objects.create(nome="Cliente sem movimentação")
+
+        response = self.client.get(reverse("dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["metrics"],
+            {
+                "client_count": 3,
+                "receivable_total": Decimal("70.00"),
+                "payments_total": Decimal("10.00"),
+                "overdue_clients": 2,
+            },
+        )
+        movements = response.context["movements"]
+        self.assertEqual(len(movements), 4)
+        self.assertEqual(
+            {movement["client_name"] for movement in movements},
+            {"Cliente inadimplente", "Cliente inativo"},
+        )
+        self.assertTrue(
+            any(
+                movement["kind"] == "pagamento"
+                and movement["status"] == "Cancelado"
+                for movement in movements
+            )
+        )
+        self.assertTrue(
+            any(
+                movement["kind"] == "venda"
+                and movement["amount"] == Decimal("20.00")
+                and movement["client_name"] == cliente_inativo_venda.cliente.nome
+                for movement in movements
+            )
+        )
+
+
 class EnvironmentSettingsTests(SimpleTestCase):
     def test_secret_key_requires_a_long_non_placeholder_value(self):
         valid_secret = "aB3!" + "xY7@" * 12

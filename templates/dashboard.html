@@ -17,7 +17,7 @@
 <section class="metric-grid" aria-label="Indicadores financeiros">
     <article class="metric-card">
         <div class="metric-top"><span class="metric-label">Clientes cadastrados</span><span class="metric-icon icon-blue" aria-hidden="true">♙</span></div>
-        <strong class="metric-value">{{ metrics.client_count|default:"—" }}</strong>
+        <strong class="metric-value">{{ metrics.client_count }}</strong>
         <span class="metric-footnote">Total de clientes</span>
     </article>
     <article class="metric-card">
@@ -32,7 +32,7 @@
     </article>
     <article class="metric-card">
         <div class="metric-top"><span class="metric-label">Clientes inadimplentes</span><span class="metric-icon icon-orange" aria-hidden="true">!</span></div>
-        <strong class="metric-value">{{ metrics.overdue_clients|default:"—" }}</strong>
+        <strong class="metric-value">{{ metrics.overdue_clients }}</strong>
         <span class="metric-footnote">Com valores em atraso</span>
     </article>
 </section>
