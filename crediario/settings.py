@@ -10,22 +10,67 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+load_dotenv(BASE_DIR / ".env")
+
+
+def _get_secret_key():
+    secret_key = os.getenv("SECRET_KEY", "").strip()
+    if not secret_key:
+        raise ImproperlyConfigured(
+            "Defina SECRET_KEY no ambiente ou no arquivo .env."
+        )
+    if secret_key.startswith("django-insecure-") or len(secret_key) < 50:
+        raise ImproperlyConfigured(
+            "SECRET_KEY deve ser uma chave aleatória com pelo menos 50 caracteres."
+        )
+    return secret_key
+
+
+def _get_env_bool(name, default):
+    value = os.getenv(name)
+    if value is None:
+        return default
+
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ImproperlyConfigured(
+        f"{name} deve ser definido como true ou false."
+    )
+
+
+def _get_env_hosts(name, default):
+    hosts = [
+        host.strip()
+        for host in os.getenv(name, default).split(",")
+        if host.strip()
+    ]
+    if not hosts:
+        raise ImproperlyConfigured(
+            f"{name} deve conter pelo menos um host separado por vírgula."
+        )
+    return hosts
+
+
+SECRET_KEY = _get_secret_key()
+DEBUG = _get_env_bool("DEBUG", False)
+ALLOWED_HOSTS = _get_env_hosts(
+    "ALLOWED_HOSTS", "localhost,127.0.0.1"
+)
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-27o5)j=qp0gp=kbu65jejq58k5_(-kgah+mcnfhjk#-n$mlqzb'
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
 
 
 # Application definition
