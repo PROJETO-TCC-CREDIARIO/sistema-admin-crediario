@@ -1,18 +1,19 @@
 {% extends "base.html" %}
 
 {% block title %}Detalhes do cliente{% endblock %}
-{% block breadcrumb %}Clientes <span class="breadcrumb-separator">/</span> Detalhes{% endblock %}
+{% block breadcrumb %}{% if list_url %}<a href="{{ list_url }}">Clientes</a>{% else %}Clientes{% endif %} <span class="breadcrumb-separator">/</span> Detalhes{% endblock %}
 {% block content %}
 <section class="page-heading">
-    <div><p class="eyebrow">CADASTROS</p><h1>{% if cliente %}{{ cliente.nome|default:cliente.name|default:"Detalhes do cliente" }}{% else %}Detalhes do cliente{% endif %}</h1><p class="page-description">Informações cadastrais do cliente.</p></div>
-    {% if cliente and cliente.edit_url %}<a class="button button-primary" href="{{ cliente.edit_url }}">Editar cadastro</a>{% endif %}
+    <div><p class="eyebrow">CADASTROS</p><h1>{% if cliente %}{{ cliente.nome }}{% else %}Detalhes do cliente{% endif %}</h1><p class="page-description">Informações cadastrais do cliente.</p></div>
+    {% if cliente %}<a class="button button-primary" href="{{ edit_url }}">Editar cadastro</a>{% endif %}
 </section>
 {% if cliente %}
 <section class="panel detail-panel">
     <dl class="detail-grid">
-        <div><dt>Nome</dt><dd>{{ cliente.nome|default:cliente.name|default:"—" }}</dd></div>
-        <div><dt>Telefone</dt><dd>{{ cliente.telefone|default:cliente.phone|default:"—" }}</dd></div>
-        <div class="detail-wide"><dt>Endereço</dt><dd>{{ cliente.endereco|default:cliente.address|default:"—" }}</dd></div>
+        <div><dt>Nome</dt><dd>{{ cliente.nome }}</dd></div>
+        <div><dt>Telefone</dt><dd>{{ cliente.telefone|default:"—" }}</dd></div>
+        <div><dt>Situação</dt><dd>{% if cliente.ativo %}Ativo{% else %}Inativo{% endif %}</dd></div>
+        <div class="detail-wide"><dt>Endereço</dt><dd>{{ cliente.endereco|default:"—" }}</dd></div>
     </dl>
 </section>
 {% else %}

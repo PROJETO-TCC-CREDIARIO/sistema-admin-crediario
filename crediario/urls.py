@@ -22,6 +22,10 @@ from core import views
 urlpatterns = [
     path('', views.dashboard, name='dashboard'),
     path('clientes/', views.clientes_lista, name='clientes_lista'),
+    path('clientes/novo/', views.cliente_criar, name='cliente_criar'),
+    path('clientes/<int:pk>/', views.cliente_detalhes, name='cliente_detalhes'),
+    path('clientes/<int:pk>/editar/', views.cliente_editar, name='cliente_editar'),
+    path('clientes/<int:pk>/excluir/', views.cliente_excluir, name='cliente_excluir'),
     path('vendas/', views.vendas_lista, name='vendas_lista'),
     path('pagamentos/', views.pagamentos_lista, name='pagamentos_lista'),
     path('inadimplencia/', views.inadimplencia_lista, name='inadimplencia_lista'),
