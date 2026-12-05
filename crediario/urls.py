@@ -27,6 +27,8 @@ urlpatterns = [
     path('clientes/<int:pk>/editar/', views.cliente_editar, name='cliente_editar'),
     path('clientes/<int:pk>/excluir/', views.cliente_excluir, name='cliente_excluir'),
     path('vendas/', views.vendas_lista, name='vendas_lista'),
+    path('vendas/nova/', views.venda_criar, name='venda_criar'),
+    path('vendas/<int:pk>/', views.venda_detalhes, name='venda_detalhes'),
     path('pagamentos/', views.pagamentos_lista, name='pagamentos_lista'),
     path('inadimplencia/', views.inadimplencia_lista, name='inadimplencia_lista'),
     path('admin/', admin.site.urls),

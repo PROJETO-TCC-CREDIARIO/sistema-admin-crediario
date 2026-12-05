@@ -4,8 +4,29 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from core.forms import ClienteForm
-from core.models import Cliente
+from core.forms import ClienteForm, VendaForm
+from core.models import Cliente, Venda
+
+
+_SITUACOES_VENDA = {
+    "em_aberto": ("Em aberto", "neutral"),
+    "parcial": ("Parcial", "warning"),
+    "vencida": ("Vencida", "danger"),
+    "quitada": ("Quitada", "success"),
+}
+_SITUACOES_PARCELA = {
+    "pendente": ("Pendente", "neutral"),
+    "parcial": ("Parcial", "warning"),
+    "vencida": ("Vencida", "danger"),
+    "paga": ("Paga", "success"),
+}
+
+
+def _anotar_situacao(registro, situacoes):
+    registro.situacao_label, registro.status_style = situacoes.get(
+        registro.situacao,
+        ("—", "neutral"),
+    )
 
 
 def _render_page(request, template_name, active_page, **context):
@@ -20,7 +41,7 @@ def _render_page(request, template_name, active_page, **context):
         },
         "actions": {
             "cliente_create": reverse("cliente_criar"),
-            "venda_create": None,
+            "venda_create": reverse("venda_criar"),
             "pagamento_create": None,
         },
     })
@@ -140,8 +161,68 @@ def cliente_excluir(request, pk):
 
 
 def vendas_lista(request):
+    vendas = Venda.objects.select_related("cliente").order_by("-data_venda", "-pk")
+    for venda in vendas:
+        venda.saldo_devedor = venda.saldo_total
+        venda.valor_pago = venda.valor_total - venda.saldo_devedor
+        _anotar_situacao(venda, _SITUACOES_VENDA)
+
     return _render_page(
-        request, "vendas/lista.html", "vendas", vendas=[]
+        request,
+        "vendas/lista.html",
+        "vendas",
+        vendas=vendas,
+        create_url=reverse("venda_criar"),
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def venda_criar(request):
+    if request.method == "POST":
+        form = VendaForm(request.POST)
+        if form.is_valid():
+            venda = form.save()
+            messages.success(
+                request,
+                f"Venda registrada com {venda.quantidade_parcelas} parcela(s).",
+            )
+            return redirect("venda_detalhes", pk=venda.pk)
+        messages.error(request, "Não foi possível registrar a venda. Confira os campos.")
+    else:
+        form = VendaForm()
+
+    return _render_page(
+        request,
+        "vendas/formulario.html",
+        "vendas",
+        form=form,
+        page_title="Registrar venda",
+        cancel_url=reverse("vendas_lista"),
+    )
+
+
+def venda_detalhes(request, pk):
+    venda = get_object_or_404(
+        Venda.objects.select_related("cliente"),
+        pk=pk,
+    )
+    venda.saldo_devedor = venda.saldo_total
+    venda.valor_pago = venda.valor_total - venda.saldo_devedor
+    _anotar_situacao(venda, _SITUACOES_VENDA)
+
+    parcelas = venda.parcelas.all()
+    for parcela in parcelas:
+        parcela.valor_pago = parcela.total_pago
+        parcela.saldo_restante = parcela.valor_original - parcela.valor_pago
+        _anotar_situacao(parcela, _SITUACOES_PARCELA)
+
+    return _render_page(
+        request,
+        "vendas/detalhes.html",
+        "vendas",
+        venda=venda,
+        parcelas=parcelas,
+        list_url=reverse("vendas_lista"),
     )
 
 

@@ -1,10 +1,12 @@
+from datetime import date, timedelta
+from decimal import Decimal
 import os
 from unittest.mock import patch
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import connection
 from django.db.models.deletion import ProtectedError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -70,6 +72,54 @@ class EnvironmentSettingsTests(SimpleTestCase):
                 _get_env_hosts("TEST_HOSTS", "127.0.0.1"),
                 ["example.com", "localhost"],
             )
+
+
+class CreditoModelTests(TestCase):
+    def setUp(self):
+        self.cliente = Cliente.objects.create(
+            nome="Cliente de teste",
+            telefone="11999990000",
+            endereco="Rua de teste",
+        )
+
+    def criar_venda(
+        self,
+        valor=Decimal("100.00"),
+        quantidade=3,
+        data_venda=None,
+        primeiro_vencimento=None,
+        cliente=None,
+    ):
+        data_venda = data_venda or timezone.localdate()
+        primeiro_vencimento = primeiro_vencimento or data_venda
+        return Venda.objects.create(
+            cliente=cliente or self.cliente,
+            data_venda=data_venda,
+            valor_total=valor,
+            quantidade_parcelas=quantidade,
+            primeiro_vencimento=primeiro_vencimento,
+        )
+
+    def test_venda_gera_parcelas_com_arredondamento_e_vencimento_mensal(self):
+        venda = self.criar_venda(
+            data_venda=date(2025, 1, 1),
+            primeiro_vencimento=date(2025, 1, 31),
+        )
+
+        parcelas = list(venda.parcelas.all())
+
+        self.assertEqual(
+            [parcela.valor_original for parcela in parcelas],
+            [Decimal("33.33"), Decimal("33.33"), Decimal("33.34")],
+        )
+        self.assertEqual(
+            [parcela.vencimento for parcela in parcelas],
+            [date(2025, 1, 31), date(2025, 2, 28), date(2025, 3, 31)],
+        )
+        self.assertEqual(
+            sum((parcela.valor_original for parcela in parcelas), Decimal("0.00")),
+            venda.valor_total,
+        )
 
     def test_invalid_foreign_keys_raise_validation_errors(self):
         parcela = Parcela(
@@ -405,3 +455,117 @@ class ClienteViewsTests(TestCase):
         self.assertTrue(Venda.objects.filter(pk=venda.pk).exists())
         self.assertContains(response, "desativado")
         self.assertContains(response, "histórico de vendas foi preservado")
+
+
+class VendaViewsTests(TestCase):
+    def setUp(self):
+        self.cliente = Cliente.objects.create(nome="Ana Cliente")
+
+    def dados_venda(self, **overrides):
+        dados = {
+            "cliente": str(self.cliente.pk),
+            "valor_total": "100.00",
+            "quantidade_parcelas": "3",
+            "primeiro_vencimento": timezone.localdate().isoformat(),
+        }
+        dados.update(overrides)
+        return dados
+
+    def test_cadastro_gera_parcelas_e_salva_ajuste_de_centavos(self):
+        response = self.client.post(
+            reverse("venda_criar"),
+            self.dados_venda(),
+            follow=True,
+        )
+
+        venda = Venda.objects.get()
+        parcelas = list(venda.parcelas.all())
+        self.assertRedirects(
+            response,
+            reverse("venda_detalhes", args=(venda.pk,)),
+        )
+        self.assertEqual(venda.cliente, self.cliente)
+        self.assertEqual(venda.valor_total, Decimal("100.00"))
+        self.assertEqual(
+            [parcela.valor_original for parcela in parcelas],
+            [Decimal("33.33"), Decimal("33.33"), Decimal("33.34")],
+        )
+        self.assertEqual(
+            sum((parcela.valor_original for parcela in parcelas), Decimal("0.00")),
+            venda.valor_total,
+        )
+        self.assertEqual(
+            parcelas[0].vencimento,
+            date.fromisoformat(self.dados_venda()["primeiro_vencimento"]),
+        )
+        self.assertContains(response, "Venda registrada com 3 parcela(s).")
+        self.assertTemplateUsed(response, "vendas/detalhes.html")
+
+    def test_cadastro_rejeita_valores_e_parcelamentos_invalidos(self):
+        casos_invalidos = (
+            {"valor_total": "0.00"},
+            {"quantidade_parcelas": "0"},
+            {"valor_total": "0.02", "quantidade_parcelas": "3"},
+            {
+                "primeiro_vencimento": (
+                    timezone.localdate() - timedelta(days=1)
+                ).isoformat()
+            },
+        )
+        for alteracoes in casos_invalidos:
+            with self.subTest(alteracoes=alteracoes):
+                response = self.client.post(
+                    reverse("venda_criar"),
+                    self.dados_venda(**alteracoes),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(Venda.objects.count(), 0)
+
+    def test_cadastro_nao_permite_cliente_inativo(self):
+        cliente_inativo = Cliente.objects.create(
+            nome="Cliente inativo",
+            ativo=False,
+        )
+        response = self.client.post(
+            reverse("venda_criar"),
+            self.dados_venda(cliente=str(cliente_inativo.pk)),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Venda.objects.count(), 0)
+        self.assertContains(response, "Não foi possível registrar a venda.")
+
+    def test_lista_exibe_venda_e_link_para_detalhes(self):
+        venda = Venda.objects.create(
+            cliente=self.cliente,
+            valor_total=Decimal("100.00"),
+            quantidade_parcelas=3,
+            primeiro_vencimento=timezone.localdate(),
+        )
+
+        response = self.client.get(reverse("vendas_lista"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.cliente.nome)
+        self.assertContains(response, "R$ 100,00")
+        self.assertContains(response, "R$ 0,00")
+        self.assertContains(response, reverse("venda_detalhes", args=(venda.pk,)))
+        self.assertContains(response, "Em aberto")
+        self.assertContains(response, reverse("venda_criar"))
+
+    def test_detalhes_mostram_todas_as_parcelas_e_seus_valores(self):
+        venda = Venda.objects.create(
+            cliente=self.cliente,
+            valor_total=Decimal("100.00"),
+            quantidade_parcelas=3,
+            primeiro_vencimento=timezone.localdate(),
+        )
+
+        response = self.client.get(reverse("venda_detalhes", args=(venda.pk,)))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "vendas/detalhes.html")
+        self.assertContains(response, self.cliente.nome)
+        self.assertContains(response, "33,33")
+        self.assertContains(response, "33,34")
+        self.assertContains(response, reverse("vendas_lista"))
