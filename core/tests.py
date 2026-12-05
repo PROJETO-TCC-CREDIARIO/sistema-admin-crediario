@@ -569,3 +569,101 @@ class VendaViewsTests(TestCase):
         self.assertContains(response, "33,33")
         self.assertContains(response, "33,34")
         self.assertContains(response, reverse("vendas_lista"))
+
+
+class PagamentoViewsTests(TestCase):
+    def setUp(self):
+        self.cliente = Cliente.objects.create(nome="Cliente de pagamentos")
+        hoje = timezone.localdate()
+        self.venda = Venda.objects.create(
+            cliente=self.cliente,
+            data_venda=hoje,
+            valor_total=Decimal("100.00"),
+            quantidade_parcelas=1,
+            primeiro_vencimento=hoje,
+        )
+        self.parcela = self.venda.parcelas.get()
+
+    def registrar(self, valor, data_pagamento=None, follow=True):
+        return self.client.post(
+            reverse("pagamento_criar"),
+            {
+                "parcela": str(self.parcela.pk),
+                "valor": str(valor),
+                "data_pagamento": (
+                    data_pagamento or timezone.localdate()
+                ).isoformat(),
+            },
+            follow=follow,
+        )
+
+    def test_pagamentos_parciais_sao_persistidos_e_atualizam_saldo(self):
+        for valor, saldo_esperado in (
+            ("25.00", Decimal("75.00")),
+            ("35.00", Decimal("40.00")),
+        ):
+            with self.subTest(valor=valor):
+                response = self.registrar(valor)
+                self.parcela.refresh_from_db()
+                self.assertContains(response, "registrado com sucesso")
+                self.assertEqual(self.parcela.total_pago, Decimal("100.00") - saldo_esperado)
+                self.assertEqual(self.parcela.saldo, saldo_esperado)
+
+        self.assertEqual(Pagamento.objects.filter(parcela=self.parcela).count(), 2)
+
+        self.registrar("40.00")
+        self.parcela.refresh_from_db()
+        self.assertEqual(self.parcela.total_pago, Decimal("100.00"))
+        self.assertEqual(self.parcela.saldo, Decimal("0.00"))
+        self.assertEqual(self.parcela.situacao, Parcela.SITUACAO_PAGA)
+
+    def test_rejeita_valores_zero_negativos_e_acima_do_saldo(self):
+        for valor in ("0.00", "-1.00", "100.01"):
+            with self.subTest(valor=valor):
+                response = self.registrar(valor, follow=False)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(Pagamento.objects.count(), 0)
+                self.assertContains(
+                    response,
+                    "Não foi possível registrar o pagamento.",
+                )
+
+    def test_data_futura_e_rejeitada_sem_persistir_pagamento(self):
+        data_futura = timezone.localdate() + timedelta(days=1)
+        response = self.registrar("10.00", data_pagamento=data_futura, follow=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Pagamento.objects.count(), 0)
+        self.assertContains(response, "A data do pagamento não pode estar no futuro.")
+
+    def test_formulario_lista_somente_parcelas_com_saldo(self):
+        response = self.client.get(reverse("pagamento_criar"))
+        self.assertContains(response, "Cliente de pagamentos")
+        self.assertContains(response, "saldo R$ 100,00")
+
+        self.registrar("100.00")
+        response = self.client.get(reverse("pagamento_criar"))
+        self.assertNotContains(response, "saldo R$ 100,00")
+
+    def test_historico_exibe_pagamentos_cancelados_sem_conta_los_no_saldo(self):
+        pagamento_cancelado = Pagamento.objects.create(
+            parcela=self.parcela,
+            valor=Decimal("20.00"),
+        )
+        pagamento_cancelado.cancelar("Lançamento incorreto")
+        Pagamento.objects.create(
+            parcela=self.parcela,
+            valor=Decimal("15.00"),
+        )
+
+        self.parcela.refresh_from_db()
+        response = self.client.get(reverse("pagamentos_lista"))
+
+        self.assertEqual(Pagamento.objects.filter(parcela=self.parcela).count(), 2)
+        self.assertEqual(self.parcela.total_pago, Decimal("15.00"))
+        self.assertEqual(self.parcela.saldo, Decimal("85.00"))
+        self.assertContains(response, "Lançamento incorreto")
+        self.assertContains(response, "Cancelado")
+        self.assertContains(response, "Válido")
+        self.assertContains(response, "Cliente de pagamentos")
+        self.assertContains(response, reverse("pagamento_criar"))
