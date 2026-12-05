@@ -667,3 +667,104 @@ class PagamentoViewsTests(TestCase):
         self.assertContains(response, "Válido")
         self.assertContains(response, "Cliente de pagamentos")
         self.assertContains(response, reverse("pagamento_criar"))
+
+
+class InadimplenciaViewsTests(TestCase):
+    def criar_parcela(self, vencimento, cliente=None, valor=Decimal("100.00")):
+        cliente = cliente or Cliente.objects.create(nome="Cliente em atraso")
+        data_venda = min(vencimento, timezone.localdate())
+        venda = Venda.objects.create(
+            cliente=cliente,
+            data_venda=data_venda,
+            valor_total=valor,
+            quantidade_parcelas=1,
+            primeiro_vencimento=vencimento,
+        )
+        return venda.parcelas.get()
+
+    def test_lista_usa_saldo_parcial_e_recalcula_dias_de_atraso(self):
+        hoje = timezone.localdate()
+        parcela = self.criar_parcela(hoje - timedelta(days=1))
+        Pagamento.objects.create(
+            parcela=parcela,
+            valor=Decimal("40.00"),
+            data_pagamento=hoje,
+        )
+
+        response = self.client.get(reverse("inadimplencia_lista"))
+        atraso = response.context["atrasos"][0]
+
+        self.assertEqual(response.context["clientes_inadimplentes_count"], 1)
+        self.assertEqual(atraso.saldo_em_aberto, Decimal("60.00"))
+        self.assertEqual(atraso.dias_atraso, 1)
+        self.assertContains(response, "R$ 60,00")
+        self.assertNotContains(response, "R$ 100,00")
+        self.assertContains(response, "Vencida parcialmente paga")
+
+        with patch(
+            "core.views.timezone.localdate",
+            return_value=hoje + timedelta(days=2),
+        ):
+            response = self.client.get(reverse("inadimplencia_lista"))
+        self.assertEqual(response.context["atrasos"][0].dias_atraso, 3)
+
+        Pagamento.objects.create(
+            parcela=parcela,
+            valor=Decimal("60.00"),
+            data_pagamento=hoje,
+        )
+        response = self.client.get(reverse("inadimplencia_lista"))
+        self.assertEqual(response.context["atrasos"], [])
+        self.assertEqual(response.context["clientes_inadimplentes_count"], 0)
+
+    def test_ignora_vencimento_de_hoje_e_parcela_totalmente_paga(self):
+        hoje = timezone.localdate()
+        self.criar_parcela(hoje)
+        parcela_quitada = self.criar_parcela(hoje - timedelta(days=2))
+        Pagamento.objects.create(
+            parcela=parcela_quitada,
+            valor=parcela_quitada.valor_original,
+            data_pagamento=hoje,
+        )
+
+        response = self.client.get(reverse("inadimplencia_lista"))
+
+        self.assertEqual(response.context["atrasos"], [])
+        self.assertEqual(response.context["clientes_inadimplentes_count"], 0)
+
+    def test_conta_clientes_distintos_com_varias_parcelas_vencidas(self):
+        hoje = timezone.localdate()
+        cliente_com_varias_parcelas = Cliente.objects.create(
+            nome="Cliente com varias parcelas"
+        )
+        self.criar_parcela(
+            hoje - timedelta(days=1),
+            cliente=cliente_com_varias_parcelas,
+        )
+        self.criar_parcela(
+            hoje - timedelta(days=3),
+            cliente=cliente_com_varias_parcelas,
+        )
+        self.criar_parcela(hoje - timedelta(days=2))
+
+        response = self.client.get(reverse("inadimplencia_lista"))
+
+        self.assertEqual(len(response.context["atrasos"]), 3)
+        self.assertEqual(response.context["clientes_inadimplentes_count"], 2)
+
+    def test_pagamento_cancelado_nao_reduz_saldo_em_atraso(self):
+        hoje = timezone.localdate()
+        parcela = self.criar_parcela(hoje - timedelta(days=3))
+        pagamento = Pagamento.objects.create(
+            parcela=parcela,
+            valor=Decimal("35.00"),
+            data_pagamento=hoje,
+        )
+        pagamento.cancelar("Lançamento cancelado")
+
+        response = self.client.get(reverse("inadimplencia_lista"))
+        atraso = response.context["atrasos"][0]
+
+        self.assertEqual(atraso.saldo_em_aberto, Decimal("100.00"))
+        self.assertEqual(atraso.dias_atraso, 3)
+        self.assertContains(response, "R$ 100,00")

@@ -7,16 +7,23 @@
     <div><p class="eyebrow">ACOMPANHAMENTO</p><h1>Inadimplência</h1><p class="page-description">Identifique parcelas vencidas e acompanhe os valores em atraso.</p></div>
 </section>
 <section class="panel">
-    <div class="notice notice-warning"><span class="notice-icon" aria-hidden="true">!</span><p>Esta lista depende de informações de parcelas e vencimentos fornecidas pelo sistema.</p></div>
-    <div class="toolbar toolbar-simple"><span class="result-count">{% if atrasos %}{{ atrasos|length }} registro{{ atrasos|length|pluralize }} em atraso{% else %}Parcelas vencidas{% endif %}</span></div>
+    <div class="notice notice-warning"><span class="notice-icon" aria-hidden="true">!</span><p>O valor exibido é o saldo restante da parcela vencida, considerando apenas pagamentos válidos.</p></div>
+    <div class="toolbar toolbar-simple"><span class="result-count">{{ clientes_inadimplentes_count }} cliente{{ clientes_inadimplentes_count|pluralize }} inadimplente{{ clientes_inadimplentes_count|pluralize }} · {{ atrasos|length }} parcela{{ atrasos|length|pluralize }} vencida{{ atrasos|length|pluralize }}</span></div>
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Cliente</th><th>Valor em atraso</th><th>Vencimento</th><th>Dias de atraso</th><th>Situação</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Parcela</th><th>Saldo em aberto</th><th>Vencimento</th><th>Dias de atraso</th><th>Situação</th></tr></thead>
             <tbody>
                 {% for atraso in atrasos %}
-                <tr class="overdue-row"><td class="table-primary">{{ atraso.cliente_nome|default:atraso.client_name|default:atraso.cliente }}</td><td class="amount overdue-amount">R$ {{ atraso.valor|default:atraso.amount|floatformat:2 }}</td><td>{{ atraso.vencimento|default:atraso.due_date|date:"d/m/Y" }}</td><td><span class="late-days">{{ atraso.dias_atraso|default:atraso.days_late }} dias</span></td><td><span class="status status-danger">Em atraso</span></td></tr>
+                <tr class="overdue-row">
+                    <td class="table-primary"><a href="{% url 'cliente_detalhes' atraso.venda.cliente_id %}">{{ atraso.venda.cliente.nome }}</a></td>
+                    <td><a href="{% url 'venda_detalhes' atraso.venda_id %}">Parcela {{ atraso.numero }} de {{ atraso.venda.quantidade_parcelas }}</a></td>
+                    <td class="amount overdue-amount">R$ {{ atraso.saldo_em_aberto|floatformat:2 }}</td>
+                    <td>{{ atraso.vencimento|date:"d/m/Y" }}</td>
+                    <td><span class="late-days">{{ atraso.dias_atraso }} dia{{ atraso.dias_atraso|pluralize }}</span></td>
+                    <td><span class="status status-danger">{% if atraso.total_pago_valido > 0 %}Vencida parcialmente paga{% else %}Vencida{% endif %}</span></td>
+                </tr>
                 {% empty %}
-                <tr><td colspan="5"><div class="empty-state"><span class="empty-icon icon-green" aria-hidden="true">✓</span><strong>Nenhuma parcela vencida</strong><p>Quando houver parcelas em atraso, elas serão destacadas nesta lista.</p></div></td></tr>
+                <tr><td colspan="6"><div class="empty-state"><span class="empty-icon icon-green" aria-hidden="true">✓</span><strong>Nenhuma parcela vencida com saldo em aberto</strong><p>Clientes sem parcelas vencidas com saldo não aparecem nesta lista.</p></div></td></tr>
                 {% endfor %}
             </tbody>
         </table>

@@ -1,11 +1,15 @@
+from decimal import Decimal
+
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import DecimalField, F, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from core.forms import ClienteForm, PagamentoForm, VendaForm
-from core.models import Cliente, Pagamento, Venda
+from core.models import Cliente, Pagamento, Parcela, Venda
 
 
 _SITUACOES_VENDA = {
@@ -278,6 +282,35 @@ def pagamento_criar(request):
 
 
 def inadimplencia_lista(request):
+    hoje = timezone.localdate()
+    atrasos = list(
+        Parcela.objects.select_related("venda__cliente")
+        .annotate(
+            total_pago_valido=Coalesce(
+                Sum(
+                    "pagamentos__valor",
+                    filter=Q(pagamentos__status=Pagamento.STATUS_VALIDO),
+                ),
+                Value(Decimal("0.00")),
+                output_field=DecimalField(max_digits=12, decimal_places=2),
+            )
+        )
+        .annotate(saldo_em_aberto=F("valor_original") - F("total_pago_valido"))
+        .filter(
+            vencimento__lt=hoje,
+            saldo_em_aberto__gt=Decimal("0.00"),
+        )
+        .order_by("vencimento", "venda__cliente__nome", "venda_id", "numero")
+    )
+    for parcela in atrasos:
+        parcela.dias_atraso = (hoje - parcela.vencimento).days
+
     return _render_page(
-        request, "inadimplencia/lista.html", "inadimplencia", atrasos=[]
+        request,
+        "inadimplencia/lista.html",
+        "inadimplencia",
+        atrasos=atrasos,
+        clientes_inadimplentes_count=len(
+            {parcela.venda.cliente_id for parcela in atrasos}
+        ),
     )
