@@ -70,6 +70,10 @@ ALLOWED_HOSTS = _get_env_hosts(
     "ALLOWED_HOSTS", "localhost,127.0.0.1"
 )
 
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "dashboard"
+LOGOUT_REDIRECT_URL = "login"
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 

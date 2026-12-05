@@ -17,11 +17,22 @@ Including another URLconf
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from core import views
 
 urlpatterns = [
+    path(
+        'login/',
+        LoginView.as_view(template_name='registration/login.html'),
+        name='login',
+    ),
+    path(
+        'logout/',
+        LogoutView.as_view(next_page='login'),
+        name='logout',
+    ),
     path('', views.dashboard, name='dashboard'),
     path('clientes/', views.clientes_lista, name='clientes_lista'),
     path('clientes/novo/', views.cliente_criar, name='cliente_criar'),
