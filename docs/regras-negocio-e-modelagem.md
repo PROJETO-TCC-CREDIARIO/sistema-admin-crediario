@@ -206,3 +206,16 @@ A situação da venda será calculada pelas parcelas:
 - Não excluir fisicamente parcelas ou pagamentos vinculados ao histórico.
 - Uma correção de pagamento é registrada pelo cancelamento motivado do
   lançamento original e pela criação de um novo lançamento correto.
+
+## 8. Autenticação e permissões
+
+- As páginas de clientes, vendas, pagamentos, inadimplência e dashboard exigem
+  autenticação. Usuários autenticados podem consultar os dados.
+- Operações de escrita exigem as permissões nativas do Django:
+  `add_cliente`, `change_cliente`, `delete_cliente`, `add_venda` e
+  `add_pagamento`, no aplicativo `core`.
+- Usuários e grupos são administrados pelo Django Admin. Conceda somente as
+  permissões necessárias a cada perfil; novos usuários não recebem permissões
+  de escrita automaticamente.
+- O login da aplicação fica em `/login/`; a saída é feita por formulário POST
+  protegido por CSRF. As operações POST também exigem token CSRF.

@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import DecimalField, F, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
@@ -56,21 +57,136 @@ def _render_page(request, template_name, active_page, **context):
     return render(request, template_name, context)
 
 
+def _parcelas_com_saldo():
+    return Parcela.objects.select_related("venda__cliente").annotate(
+        total_pago_valido=Coalesce(
+            Sum(
+                "pagamentos__valor",
+                filter=Q(pagamentos__status=Pagamento.STATUS_VALIDO),
+            ),
+            Value(Decimal("0.00")),
+            output_field=DecimalField(max_digits=12, decimal_places=2),
+        )
+    ).annotate(saldo_em_aberto=F("valor_original") - F("total_pago_valido"))
+
+
+@login_required
 def dashboard(request):
+    hoje = timezone.localdate()
+    parcelas = _parcelas_com_saldo()
+    receivable_total = parcelas.filter(
+        saldo_em_aberto__gt=Decimal("0.00")
+    ).aggregate(
+        total=Coalesce(
+            Sum("saldo_em_aberto"),
+            Value(Decimal("0.00")),
+            output_field=DecimalField(max_digits=12, decimal_places=2),
+        )
+    )["total"]
+    payments_total = Pagamento.objects.filter(
+        status=Pagamento.STATUS_VALIDO
+    ).aggregate(
+        total=Coalesce(
+            Sum("valor"),
+            Value(Decimal("0.00")),
+            output_field=DecimalField(max_digits=12, decimal_places=2),
+        )
+    )["total"]
+    overdue_clients = (
+        parcelas.filter(
+            vencimento__lt=hoje,
+            saldo_em_aberto__gt=Decimal("0.00"),
+        )
+        .values("venda__cliente_id")
+        .distinct()
+        .count()
+    )
+
+    vendas_recentes = list(
+        Venda.objects.select_related("cliente").order_by("-criado_em", "-pk")[:5]
+    )
+    vendas_por_id = {venda.pk: [] for venda in vendas_recentes}
+    for parcela in parcelas.filter(venda_id__in=vendas_por_id):
+        vendas_por_id[parcela.venda_id].append(parcela)
+
+    movements = []
+    for venda in vendas_recentes:
+        parcelas_venda = vendas_por_id[venda.pk]
+        if parcelas_venda and all(
+            parcela.saldo_em_aberto == Decimal("0.00")
+            for parcela in parcelas_venda
+        ):
+            situacao = "quitada"
+        elif any(
+            parcela.vencimento < hoje
+            and parcela.saldo_em_aberto > Decimal("0.00")
+            for parcela in parcelas_venda
+        ):
+            situacao = "vencida"
+        elif any(
+            parcela.total_pago_valido > Decimal("0.00")
+            for parcela in parcelas_venda
+        ):
+            situacao = "parcial"
+        else:
+            situacao = "em_aberto"
+        status, status_style = _SITUACOES_VENDA[situacao]
+        movements.append({
+            "kind": "venda",
+            "label": f"Venda #{venda.pk}",
+            "client_name": venda.cliente.nome,
+            "date": venda.data_venda,
+            "amount": venda.valor_total,
+            "status": status,
+            "status_style": status_style,
+            "registered_at": venda.criado_em,
+            "id": venda.pk,
+        })
+
+    pagamentos_recentes = Pagamento.objects.select_related(
+        "parcela__venda__cliente"
+    ).order_by("-criado_em", "-pk")[:5]
+    for pagamento in pagamentos_recentes:
+        status, status_style = _STATUS_PAGAMENTO.get(
+            pagamento.status,
+            ("—", "neutral"),
+        )
+        movements.append({
+            "kind": "pagamento",
+            "label": f"Pagamento #{pagamento.pk}",
+            "client_name": pagamento.parcela.venda.cliente.nome,
+            "date": pagamento.data_pagamento,
+            "amount": pagamento.valor,
+            "status": status,
+            "status_style": status_style,
+            "registered_at": pagamento.criado_em,
+            "id": pagamento.pk,
+        })
+
+    movements = sorted(
+        movements,
+        key=lambda movement: (movement["registered_at"], movement["id"]),
+        reverse=True,
+    )[:5]
+    for movement in movements:
+        del movement["registered_at"]
+        del movement["id"]
+
     return _render_page(
         request,
         "dashboard.html",
         "dashboard",
         metrics={
-            "client_count": None,
-            "receivable_total": None,
-            "payments_total": None,
-            "overdue_clients": None,
+            "client_count": Cliente.objects.count(),
+            "receivable_total": receivable_total,
+            "payments_total": payments_total,
+            "overdue_clients": overdue_clients,
         },
-        movements=[],
+        movements=movements,
     )
 
 
+@login_required
 def clientes_lista(request):
     query = request.GET.get("q", "").strip()
     clients = Cliente.objects.all()
@@ -91,6 +207,8 @@ def clientes_lista(request):
     )
 
 
+@login_required
+@permission_required("core.add_cliente", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def cliente_criar(request):
     if request.method == "POST":
@@ -114,6 +232,7 @@ def cliente_criar(request):
     )
 
 
+@login_required
 def cliente_detalhes(request, pk):
     cliente = get_object_or_404(Cliente, pk=pk)
     return _render_page(
@@ -126,6 +245,8 @@ def cliente_detalhes(request, pk):
     )
 
 
+@login_required
+@permission_required("core.change_cliente", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def cliente_editar(request, pk):
     cliente = get_object_or_404(Cliente, pk=pk)
@@ -151,6 +272,8 @@ def cliente_editar(request, pk):
     )
 
 
+@login_required
+@permission_required("core.delete_cliente", raise_exception=True)
 @require_POST
 def cliente_excluir(request, pk):
     cliente = get_object_or_404(Cliente, pk=pk)
@@ -168,6 +291,7 @@ def cliente_excluir(request, pk):
     return redirect("clientes_lista")
 
 
+@login_required
 def vendas_lista(request):
     vendas = Venda.objects.select_related("cliente").order_by("-data_venda", "-pk")
     for venda in vendas:
@@ -184,6 +308,8 @@ def vendas_lista(request):
     )
 
 
+@login_required
+@permission_required("core.add_venda", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def venda_criar(request):
     if request.method == "POST":
@@ -209,6 +335,7 @@ def venda_criar(request):
     )
 
 
+@login_required
 def venda_detalhes(request, pk):
     venda = get_object_or_404(
         Venda.objects.select_related("cliente"),
@@ -234,6 +361,7 @@ def venda_detalhes(request, pk):
     )
 
 
+@login_required
 def pagamentos_lista(request):
     pagamentos = Pagamento.objects.select_related(
         "parcela__venda__cliente"
@@ -253,6 +381,8 @@ def pagamentos_lista(request):
     )
 
 
+@login_required
+@permission_required("core.add_pagamento", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def pagamento_criar(request):
     if request.method == "POST":
@@ -281,21 +411,11 @@ def pagamento_criar(request):
     )
 
 
+@login_required
 def inadimplencia_lista(request):
     hoje = timezone.localdate()
     atrasos = list(
-        Parcela.objects.select_related("venda__cliente")
-        .annotate(
-            total_pago_valido=Coalesce(
-                Sum(
-                    "pagamentos__valor",
-                    filter=Q(pagamentos__status=Pagamento.STATUS_VALIDO),
-                ),
-                Value(Decimal("0.00")),
-                output_field=DecimalField(max_digits=12, decimal_places=2),
-            )
-        )
-        .annotate(saldo_em_aberto=F("valor_original") - F("total_pago_valido"))
+        _parcelas_com_saldo()
         .filter(
             vencimento__lt=hoje,
             saldo_em_aberto__gt=Decimal("0.00"),
