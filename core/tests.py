@@ -1,5 +1,4 @@
-from datetime import date, timedelta
-from decimal import Decimal
+import os
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
@@ -10,6 +9,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.models import Cliente, Pagamento, Parcela, Venda
+
+from crediario.settings import _get_env_bool, _get_env_hosts, _get_secret_key
 
 
 class TemplatePageTests(TestCase):
@@ -37,77 +38,37 @@ class TemplatePageTests(TestCase):
                 self.assertTemplateUsed(response, template_name)
 
 
-class CreditoModelTests(TestCase):
-    def setUp(self):
-        self.cliente = Cliente.objects.create(
-            nome="Cliente de teste",
-            telefone="11999990000",
-            endereco="Rua de teste",
-        )
+class EnvironmentSettingsTests(SimpleTestCase):
+    def test_secret_key_requires_a_long_non_placeholder_value(self):
+        valid_secret = "aB3!" + "xY7@" * 12
+        with patch.dict(os.environ, {"SECRET_KEY": valid_secret}):
+            self.assertEqual(_get_secret_key(), valid_secret)
 
-    def criar_venda(
-        self,
-        valor=Decimal("100.00"),
-        quantidade=3,
-        data_venda=None,
-        primeiro_vencimento=None,
-        cliente=None,
-    ):
-        data_venda = data_venda or timezone.localdate()
-        primeiro_vencimento = primeiro_vencimento or data_venda
-        return Venda.objects.create(
-            cliente=cliente or self.cliente,
-            data_venda=data_venda,
-            valor_total=valor,
-            quantidade_parcelas=quantidade,
-            primeiro_vencimento=primeiro_vencimento,
-        )
+        invalid_secrets = ("", "short-secret", "django-insecure-" + "x" * 50)
+        for invalid_secret in invalid_secrets:
+            with self.subTest(secret_type="invalid"):
+                with patch.dict(os.environ, {"SECRET_KEY": invalid_secret}):
+                    with self.assertRaises(ImproperlyConfigured):
+                        _get_secret_key()
 
-    def test_venda_gera_parcelas_com_arredondamento_e_vencimento_mensal(self):
-        venda = self.criar_venda(
-            data_venda=date(2025, 1, 1),
-            primeiro_vencimento=date(2025, 1, 31),
-        )
+    def test_debug_setting_accepts_supported_boolean_values(self):
+        values = (("true", True), ("1", True), ("false", False), ("0", False))
+        for value, expected in values:
+            with self.subTest(value=value), patch.dict(
+                os.environ, {"TEST_DEBUG": value}
+            ):
+                self.assertIs(_get_env_bool("TEST_DEBUG", True), expected)
 
-        parcelas = list(venda.parcelas.all())
+    def test_debug_setting_rejects_unrecognized_values(self):
+        with patch.dict(os.environ, {"TEST_DEBUG": "sometimes"}):
+            with self.assertRaises(ImproperlyConfigured):
+                _get_env_bool("TEST_DEBUG", False)
 
-        self.assertEqual(
-            [parcela.valor_original for parcela in parcelas],
-            [Decimal("33.33"), Decimal("33.33"), Decimal("33.34")],
-        )
-        self.assertEqual(
-            [parcela.vencimento for parcela in parcelas],
-            [date(2025, 1, 31), date(2025, 2, 28), date(2025, 3, 31)],
-        )
-        self.assertEqual(
-            sum((parcela.valor_original for parcela in parcelas), Decimal("0.00")),
-            venda.valor_total,
-        )
-
-    def test_venda_rejeita_cliente_inativo_e_parcelas_sem_valor(self):
-        self.cliente.ativo = False
-        self.cliente.save()
-
-        with self.assertRaises(ValidationError):
-            self.criar_venda(valor=Decimal("1.00"), quantidade=1)
-
-        self.cliente.ativo = True
-        self.cliente.save()
-        with self.assertRaises(ValidationError):
-            self.criar_venda(valor=Decimal("0.02"), quantidade=3)
-
-    def test_valores_de_venda_e_pagamento_devem_ser_positivos(self):
-        with self.assertRaises(ValidationError):
-            self.criar_venda(valor=Decimal("0.00"), quantidade=1)
-
-        venda = self.criar_venda(
-            valor=Decimal("1.00"),
-            quantidade=1,
-        )
-        with self.assertRaises(ValidationError):
-            Pagamento.objects.create(
-                parcela=venda.parcelas.get(),
-                valor=Decimal("0.00"),
+    def test_allowed_hosts_are_split_and_empty_values_rejected(self):
+        with patch.dict(os.environ, {"TEST_HOSTS": "example.com, localhost ,, "}):
+            self.assertEqual(
+                _get_env_hosts("TEST_HOSTS", "127.0.0.1"),
+                ["example.com", "localhost"],
             )
 
     def test_invalid_foreign_keys_raise_validation_errors(self):

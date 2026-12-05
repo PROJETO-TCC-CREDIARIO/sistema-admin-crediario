@@ -1,9 +1,21 @@
- venv/
+# Python
+venv/
+.venv/
 __pycache__/
-*.pyc
-db.sqlite3
+*.py[cod]
+*$py.class
+
+# Local environment variables
 .env
-*.log
-.vscode/
+.env.*
+!.env.example
+
+# Django local files
+db.sqlite3
+db.sqlite3-journal
 media/
 staticfiles/
+
+# Editor and logs
+.vscode/
+*.log
