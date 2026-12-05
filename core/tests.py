@@ -4,6 +4,9 @@ from unittest.mock import patch
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 from django.urls import reverse
+from django.utils import timezone
+
+from core.models import Cliente, Pagamento, Parcela, Venda
 
 from crediario.settings import _get_env_bool, _get_env_hosts, _get_secret_key
 
