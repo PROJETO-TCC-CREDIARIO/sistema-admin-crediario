@@ -3,6 +3,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.db.models.deletion import ProtectedError
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -287,3 +288,37 @@ class CreditoModelTests(TestCase):
         venda.valor_total = Decimal("12.00")
         with self.assertRaises(ValidationError):
             venda.save()
+
+
+class CreditoMigrationSchemaTests(TestCase):
+    def test_tabelas_e_relacionamentos_financeiros_existam_no_banco(self):
+        models = (Cliente, Venda, Parcela, Pagamento)
+        tables = set(connection.introspection.table_names())
+
+        self.assertTrue({model._meta.db_table for model in models}.issubset(tables))
+
+        relationships = (
+            (Venda, "cliente", Cliente),
+            (Parcela, "venda", Venda),
+            (Pagamento, "parcela", Parcela),
+        )
+        with connection.cursor() as cursor:
+            for model, field_name, related_model in relationships:
+                field = model._meta.get_field(field_name)
+                constraints = connection.introspection.get_constraints(
+                    cursor,
+                    model._meta.db_table,
+                )
+                expected_foreign_key = (
+                    related_model._meta.db_table,
+                    related_model._meta.pk.column,
+                )
+
+                self.assertTrue(
+                    any(
+                        constraint.get("columns") == [field.column]
+                        and constraint.get("foreign_key") == expected_foreign_key
+                        for constraint in constraints.values()
+                    ),
+                    f"Chave estrangeira ausente: {model.__name__}.{field_name}",
+                )
