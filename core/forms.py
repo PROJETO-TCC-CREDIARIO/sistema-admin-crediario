@@ -1,6 +1,11 @@
-from django import forms
+from decimal import Decimal
 
-from core.models import Cliente, Venda
+from django import forms
+from django.db.models import DecimalField, F, Q, Sum, Value
+from django.db.models.functions import Coalesce
+from django.utils.formats import number_format
+
+from core.models import Cliente, Pagamento, Parcela, Venda
 
 
 class ClienteForm(forms.ModelForm):
@@ -62,3 +67,55 @@ class VendaForm(forms.ModelForm):
             "pk",
         )
         self.fields["cliente"].empty_label = "Selecione um cliente"
+
+
+class ParcelaAbertaChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, parcela):
+        saldo = parcela.valor_original - parcela.total_pago_atual
+        saldo_formatado = number_format(saldo, decimal_pos=2)
+        return (
+            f"{parcela.venda.cliente.nome} — Parcela {parcela.numero}/"
+            f"{parcela.venda.quantidade_parcelas} — saldo R$ {saldo_formatado}"
+        )
+
+
+class PagamentoForm(forms.ModelForm):
+    parcela = ParcelaAbertaChoiceField(
+        queryset=Parcela.objects.none(),
+        label="Parcela",
+        empty_label="Selecione uma parcela em aberto",
+        help_text="Somente parcelas com saldo disponível aparecem nesta lista.",
+    )
+
+    class Meta:
+        model = Pagamento
+        fields = ("parcela", "valor", "data_pagamento")
+        labels = {
+            "valor": "Valor recebido",
+            "data_pagamento": "Data do pagamento",
+        }
+        help_texts = {
+            "valor": "O pagamento pode ser parcial, mas não pode exceder o saldo.",
+        }
+        widgets = {
+            "valor": forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}),
+            "data_pagamento": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["parcela"].queryset = (
+            Parcela.objects.select_related("venda__cliente")
+            .annotate(
+                total_pago_atual=Coalesce(
+                    Sum(
+                        "pagamentos__valor",
+                        filter=Q(pagamentos__status=Pagamento.STATUS_VALIDO),
+                    ),
+                    Value(Decimal("0.00")),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                )
+            )
+            .filter(total_pago_atual__lt=F("valor_original"))
+            .order_by("venda__cliente__nome", "venda_id", "numero")
+        )

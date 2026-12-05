@@ -4,8 +4,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from core.forms import ClienteForm, VendaForm
-from core.models import Cliente, Venda
+from core.forms import ClienteForm, PagamentoForm, VendaForm
+from core.models import Cliente, Pagamento, Venda
 
 
 _SITUACOES_VENDA = {
@@ -19,6 +19,10 @@ _SITUACOES_PARCELA = {
     "parcial": ("Parcial", "warning"),
     "vencida": ("Vencida", "danger"),
     "paga": ("Paga", "success"),
+}
+_STATUS_PAGAMENTO = {
+    Pagamento.STATUS_VALIDO: ("Válido", "success"),
+    Pagamento.STATUS_CANCELADO: ("Cancelado", "neutral"),
 }
 
 
@@ -42,7 +46,7 @@ def _render_page(request, template_name, active_page, **context):
         "actions": {
             "cliente_create": reverse("cliente_criar"),
             "venda_create": reverse("venda_criar"),
-            "pagamento_create": None,
+            "pagamento_create": reverse("pagamento_criar"),
         },
     })
     return render(request, template_name, context)
@@ -227,8 +231,49 @@ def venda_detalhes(request, pk):
 
 
 def pagamentos_lista(request):
+    pagamentos = Pagamento.objects.select_related(
+        "parcela__venda__cliente"
+    ).order_by("-data_pagamento", "-pk")
+    for pagamento in pagamentos:
+        pagamento.status_label, pagamento.status_style = _STATUS_PAGAMENTO.get(
+            pagamento.status,
+            ("—", "neutral"),
+        )
+
     return _render_page(
-        request, "pagamentos/lista.html", "pagamentos", pagamentos=[]
+        request,
+        "pagamentos/lista.html",
+        "pagamentos",
+        pagamentos=pagamentos,
+        create_url=reverse("pagamento_criar"),
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def pagamento_criar(request):
+    if request.method == "POST":
+        form = PagamentoForm(request.POST)
+        if form.is_valid():
+            pagamento = form.save()
+            messages.success(
+                request,
+                "Pagamento registrado com sucesso.",
+            )
+            return redirect("pagamentos_lista")
+        messages.error(
+            request,
+            "Não foi possível registrar o pagamento. Confira a parcela e o valor.",
+        )
+    else:
+        form = PagamentoForm()
+
+    return _render_page(
+        request,
+        "pagamentos/formulario.html",
+        "pagamentos",
+        form=form,
+        page_title="Registrar pagamento",
+        cancel_url=reverse("pagamentos_lista"),
     )
 
 

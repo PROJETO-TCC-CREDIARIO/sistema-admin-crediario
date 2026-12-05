@@ -30,6 +30,7 @@ urlpatterns = [
     path('vendas/nova/', views.venda_criar, name='venda_criar'),
     path('vendas/<int:pk>/', views.venda_detalhes, name='venda_detalhes'),
     path('pagamentos/', views.pagamentos_lista, name='pagamentos_lista'),
+    path('pagamentos/novo/', views.pagamento_criar, name='pagamento_criar'),
     path('inadimplencia/', views.inadimplencia_lista, name='inadimplencia_lista'),
     path('admin/', admin.site.urls),
 ]

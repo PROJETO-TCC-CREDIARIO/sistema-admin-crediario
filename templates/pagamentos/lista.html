@@ -5,18 +5,25 @@
 {% block content %}
 <section class="page-heading">
     <div><p class="eyebrow">RECEBIMENTOS</p><h1>Pagamentos</h1><p class="page-description">Consulte os pagamentos registrados no crediário.</p></div>
-    {% if create_url %}<a class="button button-primary" href="{{ create_url }}"><span aria-hidden="true">＋</span> Registrar pagamento</a>{% else %}<button class="button button-primary" type="button" disabled title="A rota de pagamentos ainda não foi implementada"><span aria-hidden="true">＋</span> Registrar pagamento</button>{% endif %}
+    <a class="button button-primary" href="{{ create_url }}"><span aria-hidden="true">＋</span> Registrar pagamento</a>
 </section>
 <section class="panel">
-    <div class="toolbar toolbar-simple"><span class="result-count">{% if pagamentos %}{{ pagamentos|length }} pagamento{{ pagamentos|length|pluralize }}{% else %}Pagamentos registrados{% endif %}</span></div>
+    <div class="toolbar toolbar-simple"><span class="result-count">{{ pagamentos|length }} pagamento{{ pagamentos|length|pluralize }}</span></div>
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Cliente</th><th>Data do pagamento</th><th>Valor pago</th><th>Forma de pagamento</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Parcela</th><th>Data do pagamento</th><th>Valor recebido</th><th>Situação</th><th>Observação</th></tr></thead>
             <tbody>
                 {% for pagamento in pagamentos %}
-                <tr><td class="table-primary">{{ pagamento.cliente_nome|default:pagamento.client_name|default:pagamento.cliente }}</td><td>{{ pagamento.data|default:pagamento.date|date:"d/m/Y" }}</td><td class="amount">R$ {{ pagamento.valor|default:pagamento.amount|floatformat:2 }}</td><td>{{ pagamento.forma_pagamento|default:pagamento.payment_method|default:"—" }}</td></tr>
+                <tr>
+                    <td class="table-primary">{{ pagamento.parcela.venda.cliente.nome }}</td>
+                    <td>{{ pagamento.parcela.numero }} de {{ pagamento.parcela.venda.quantidade_parcelas }}</td>
+                    <td>{{ pagamento.data_pagamento|date:"d/m/Y" }}</td>
+                    <td class="amount">R$ {{ pagamento.valor|floatformat:2 }}</td>
+                    <td><span class="status status-{{ pagamento.status_style }}">{{ pagamento.status_label }}</span></td>
+                    <td>{{ pagamento.motivo_cancelamento|default:"—" }}</td>
+                </tr>
                 {% empty %}
-                <tr><td colspan="4"><div class="empty-state"><span class="empty-icon" aria-hidden="true">↙</span><strong>Nenhum pagamento registrado</strong><p>Os pagamentos recebidos aparecerão aqui.</p></div></td></tr>
+                <tr><td colspan="6"><div class="empty-state"><span class="empty-icon" aria-hidden="true">↙</span><strong>Nenhum pagamento registrado</strong><p>Os pagamentos recebidos aparecerão aqui.</p></div></td></tr>
                 {% endfor %}
             </tbody>
         </table>
