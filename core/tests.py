@@ -5,14 +5,14 @@ from unittest.mock import patch
 from django.core.exceptions import ValidationError
 from django.db import connection
 from django.db.models.deletion import ProtectedError
-from django.test import SimpleTestCase, TestCase
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from core.models import Cliente, Pagamento, Parcela, Venda
 
 
-class TemplatePageTests(SimpleTestCase):
+class TemplatePageTests(TestCase):
     def test_dashboard_is_available_at_root(self):
         response = self.client.get(reverse("dashboard"))
 
@@ -322,3 +322,125 @@ class CreditoMigrationSchemaTests(TestCase):
                     ),
                     f"Chave estrangeira ausente: {model.__name__}.{field_name}",
                 )
+
+
+class ClienteViewsTests(TestCase):
+    def criar_venda(self, cliente):
+        hoje = timezone.localdate()
+        return Venda.objects.create(
+            cliente=cliente,
+            data_venda=hoje,
+            valor_total=Decimal("10.00"),
+            quantidade_parcelas=1,
+            primeiro_vencimento=hoje,
+        )
+
+    def test_cadastro_persiste_cliente_e_exibe_mensagem(self):
+        response = self.client.post(
+            reverse("cliente_criar"),
+            {
+                "nome": "  Ana Silva  ",
+                "telefone": "  11987654321 ",
+                "endereco": " Rua Central, 10 ",
+            },
+            follow=True,
+        )
+
+        self.assertRedirects(response, reverse("clientes_lista"))
+        cliente = Cliente.objects.get()
+        self.assertEqual(cliente.nome, "Ana Silva")
+        self.assertEqual(cliente.telefone, "11987654321")
+        self.assertEqual(cliente.endereco, "Rua Central, 10")
+        self.assertContains(response, "cadastrado com sucesso")
+
+    def test_formulario_rejeita_nome_vazio_sem_salvar(self):
+        response = self.client.post(
+            reverse("cliente_criar"),
+            {"nome": "   ", "telefone": "", "endereco": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Cliente.objects.count(), 0)
+        self.assertContains(response, "Informe o nome do cliente.")
+        self.assertContains(response, "Não foi possível cadastrar o cliente.")
+
+    def test_lista_pesquisa_por_nome_telefone_e_endereco_e_mostra_inativos(self):
+        ativo = Cliente.objects.create(
+            nome="Ana Silva",
+            telefone="11911112222",
+            endereco="Rua das Flores",
+        )
+        inativo = Cliente.objects.create(
+            nome="Bruno Souza",
+            telefone="11933334444",
+            endereco="Avenida Central",
+            ativo=False,
+        )
+
+        buscas = {
+            "Ana": (ativo.nome, inativo.nome),
+            "33334444": (inativo.nome, ativo.nome),
+            "Central": (inativo.nome, ativo.nome),
+        }
+        for termo, (esperado, ausente) in buscas.items():
+            with self.subTest(termo=termo):
+                response = self.client.get(reverse("clientes_lista"), {"q": termo})
+                self.assertContains(response, esperado)
+                self.assertNotContains(response, ausente)
+
+        response = self.client.get(reverse("clientes_lista"))
+        self.assertContains(response, "Ativo")
+        self.assertContains(response, "Inativo")
+        self.assertContains(response, reverse("cliente_criar"))
+
+    def test_detalhes_e_edicao_carregam_e_atualizam_dados(self):
+        cliente = Cliente.objects.create(nome="Carla Lima")
+        response = self.client.get(reverse("cliente_detalhes", args=(cliente.pk,)))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Carla Lima")
+        self.assertContains(response, reverse("cliente_editar", args=(cliente.pk,)))
+
+        response = self.client.post(
+            reverse("cliente_editar", args=(cliente.pk,)),
+            {"nome": "Carla Mendes", "telefone": "11999990000", "endereco": "Rua Nova"},
+            follow=True,
+        )
+
+        cliente.refresh_from_db()
+        self.assertRedirects(
+            response,
+            reverse("cliente_detalhes", args=(cliente.pk,)),
+        )
+        self.assertEqual(cliente.nome, "Carla Mendes")
+        self.assertEqual(cliente.telefone, "11999990000")
+        self.assertContains(response, "atualizado com sucesso")
+
+    def test_exclusao_post_remove_cliente_sem_vendas_e_get_nao_altera_dados(self):
+        cliente = Cliente.objects.create(nome="Diego Costa")
+        url = reverse("cliente_excluir", args=(cliente.pk,))
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(Cliente.objects.filter(pk=cliente.pk).exists())
+
+        response = self.client.post(url, follow=True)
+
+        self.assertRedirects(response, reverse("clientes_lista"))
+        self.assertFalse(Cliente.objects.filter(pk=cliente.pk).exists())
+        self.assertContains(response, "excluído com sucesso")
+
+    def test_exclusao_com_vendas_desativa_e_preserva_historico(self):
+        cliente = Cliente.objects.create(nome="Elisa Rocha")
+        venda = self.criar_venda(cliente)
+
+        response = self.client.post(
+            reverse("cliente_excluir", args=(cliente.pk,)),
+            follow=True,
+        )
+
+        cliente.refresh_from_db()
+        self.assertFalse(cliente.ativo)
+        self.assertTrue(Venda.objects.filter(pk=venda.pk).exists())
+        self.assertContains(response, "desativado")
+        self.assertContains(response, "histórico de vendas foi preservado")
