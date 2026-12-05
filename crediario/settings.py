@@ -50,6 +50,25 @@ def _get_env_bool(name, default):
     )
 
 
+def _get_env_int(name, default, minimum=0):
+    value = os.getenv(name)
+    if value is None:
+        return default
+
+    try:
+        number = int(value)
+    except ValueError as error:
+        raise ImproperlyConfigured(
+            f"{name} deve ser um número inteiro."
+        ) from error
+
+    if number < minimum:
+        raise ImproperlyConfigured(
+            f"{name} deve ser maior ou igual a {minimum}."
+        )
+    return number
+
+
 def _get_env_hosts(name, default):
     hosts = [
         host.strip()
@@ -66,8 +85,34 @@ def _get_env_hosts(name, default):
 SECRET_KEY = _get_secret_key()
 DEBUG = _get_env_bool("DEBUG", False)
 ALLOWED_HOSTS = _get_env_hosts(
-    "ALLOWED_HOSTS", "localhost,127.0.0.1"
+    "ALLOWED_HOSTS",
+    "localhost,127.0.0.1" if DEBUG else "",
 )
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+SECURE_SSL_REDIRECT = _get_env_bool("SECURE_SSL_REDIRECT", not DEBUG)
+SESSION_COOKIE_SECURE = _get_env_bool("SESSION_COOKIE_SECURE", not DEBUG)
+CSRF_COOKIE_SECURE = _get_env_bool("CSRF_COOKIE_SECURE", not DEBUG)
+SECURE_HSTS_SECONDS = _get_env_int(
+    "SECURE_HSTS_SECONDS",
+    31536000 if not DEBUG else 0,
+)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _get_env_bool(
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+    False,
+)
+SECURE_HSTS_PRELOAD = _get_env_bool("SECURE_HSTS_PRELOAD", False)
+
+if _get_env_bool("USE_X_FORWARDED_PROTO", False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "dashboard"
+LOGOUT_REDIRECT_URL = "login"
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -87,6 +132,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -121,7 +167,7 @@ WSGI_APPLICATION = 'crediario.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': os.getenv("DATABASE_PATH") or BASE_DIR / 'db.sqlite3',
     }
 }
 
@@ -148,9 +194,8 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
-
-TIME_ZONE = 'UTC'
+LANGUAGE_CODE = 'pt-br'
+TIME_ZONE = 'America/Sao_Paulo'
 
 USE_I18N = True
 
@@ -160,19 +205,43 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
-
-LANGUAGE_CODE = 'pt-br'
-
-TIME_ZONE = 'America/Sao_Paulo'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 
 # Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+# https://docs.djangoproject.com/en/6.1/topics/email/
+
+_DEFAULT_EMAIL_BACKEND = (
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend"
+)
+_MAILER_USE_TLS = _get_env_bool("EMAIL_USE_TLS", False)
+_MAILER_USE_SSL = _get_env_bool("EMAIL_USE_SSL", False)
+if _MAILER_USE_TLS and _MAILER_USE_SSL:
+    raise ImproperlyConfigured(
+        "EMAIL_USE_TLS e EMAIL_USE_SSL não podem estar habilitados ao mesmo tempo."
+    )
 
 MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
+    "default": {
+        "BACKEND": os.getenv("EMAIL_BACKEND", _DEFAULT_EMAIL_BACKEND),
+        "HOST": os.getenv("EMAIL_HOST", "localhost"),
+        "PORT": _get_env_int("EMAIL_PORT", 25, minimum=1),
+        "USER": os.getenv("EMAIL_HOST_USER", ""),
+        "PASSWORD": os.getenv("EMAIL_HOST_PASSWORD", ""),
+        "USE_TLS": _MAILER_USE_TLS,
+        "USE_SSL": _MAILER_USE_SSL,
+        "TIMEOUT": _get_env_int("EMAIL_TIMEOUT", 10),
+    }
 }

@@ -50,6 +50,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .breadcrumb strong { color: #34445b; font-weight: 600; }
 .breadcrumb-separator { color: #bac3cf; }
 .topbar-right { display: flex; align-items: center; gap: 17px; }
+.logout-form { margin: 0; }
 .today-label { color: #78869a; font-size: 11px; }
 .profile-avatar { display: grid; width: 33px; height: 33px; place-items: center; border: 1px solid #cfe0f3; border-radius: 50%; background: #eaf3ff; color: #2867b2; font-size: 12px; font-weight: 700; }
 .menu-toggle { display: none; width: 38px; height: 38px; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
