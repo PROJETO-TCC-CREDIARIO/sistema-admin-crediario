@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
 {% block title %}{{ page_title|default:"Registrar venda" }}{% endblock %}
-{% block breadcrumb %}Vendas a prazo <span class="breadcrumb-separator">/</span> {{ page_title|default:"Nova venda" }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'vendas_lista' %}">Vendas a prazo</a> <span class="breadcrumb-separator">/</span> {{ page_title|default:"Nova venda" }}{% endblock %}
 {% block content %}
-<section class="page-heading"><div><p class="eyebrow">CREDIÁRIO</p><h1>{{ page_title|default:"Registrar venda" }}</h1><p class="page-description">Informe o cliente e os dados da venda a prazo.</p></div></section>
+<section class="page-heading"><div><p class="eyebrow">CREDIÁRIO</p><h1>{{ page_title|default:"Registrar venda" }}</h1><p class="page-description">Informe o cliente e os dados da venda a prazo. A data da venda será registrada automaticamente.</p></div></section>
 <section class="panel form-panel">
     {% if form %}
     <form method="post" novalidate>

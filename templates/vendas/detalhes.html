@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Detalhes da venda{% endblock %}
+{% block breadcrumb %}<a href="{{ list_url }}">Vendas a prazo</a> <span class="breadcrumb-separator">/</span> Venda {{ venda.pk }}{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">CREDIÁRIO</p>
+        <h1>Venda {{ venda.pk }}</h1>
+        <p class="page-description">Detalhes da venda e parcelas geradas.</p>
+    </div>
+    <a class="button button-secondary" href="{{ list_url }}">Voltar para vendas</a>
+</section>
+
+<section class="panel detail-panel">
+    <dl class="detail-grid">
+        <div><dt>Cliente</dt><dd><a href="{% url 'cliente_detalhes' venda.cliente_id %}">{{ venda.cliente.nome }}</a></dd></div>
+        <div><dt>Data da venda</dt><dd>{{ venda.data_venda|date:"d/m/Y" }}</dd></div>
+        <div><dt>Valor total</dt><dd>R$ {{ venda.valor_total|floatformat:2 }}</dd></div>
+        <div><dt>Valor pago</dt><dd>R$ {{ venda.valor_pago|floatformat:2 }}</dd></div>
+        <div><dt>Saldo devedor</dt><dd>R$ {{ venda.saldo_devedor|floatformat:2 }}</dd></div>
+        <div><dt>Situação</dt><dd><span class="status status-{{ venda.status_style }}">{{ venda.situacao_label }}</span></dd></div>
+        <div><dt>Quantidade de parcelas</dt><dd>{{ venda.quantidade_parcelas }}</dd></div>
+        <div><dt>Primeiro vencimento</dt><dd>{{ venda.primeiro_vencimento|date:"d/m/Y" }}</dd></div>
+    </dl>
+</section>
+
+<section class="panel">
+    <div class="section-heading"><div><h2>Parcelas</h2><p>Valores e vencimentos definidos no registro da venda.</p></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor original</th><th>Valor pago</th><th>Saldo</th><th>Situação</th></tr></thead>
+            <tbody>
+                {% for parcela in parcelas %}
+                <tr>
+                    <td class="table-primary">{{ parcela.numero }} de {{ venda.quantidade_parcelas }}</td>
+                    <td>{{ parcela.vencimento|date:"d/m/Y" }}</td>
+                    <td class="amount">R$ {{ parcela.valor_original|floatformat:2 }}</td>
+                    <td>R$ {{ parcela.valor_pago|floatformat:2 }}</td>
+                    <td class="amount">R$ {{ parcela.saldo_restante|floatformat:2 }}</td>
+                    <td><span class="status status-{{ parcela.status_style }}">{{ parcela.situacao_label }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6"><div class="empty-state"><strong>Não há parcelas para esta venda.</strong></div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

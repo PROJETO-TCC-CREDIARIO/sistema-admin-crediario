@@ -1,6 +1,6 @@
 from django import forms
 
-from core.models import Cliente
+from core.models import Cliente, Venda
 
 
 class ClienteForm(forms.ModelForm):
@@ -32,3 +32,33 @@ class ClienteForm(forms.ModelForm):
 
     def clean_endereco(self):
         return self.cleaned_data["endereco"].strip()
+
+
+class VendaForm(forms.ModelForm):
+    class Meta:
+        model = Venda
+        fields = ("cliente", "valor_total", "quantidade_parcelas", "primeiro_vencimento")
+        labels = {
+            "cliente": "Cliente",
+            "valor_total": "Valor total",
+            "quantidade_parcelas": "Quantidade de parcelas",
+            "primeiro_vencimento": "Data do primeiro vencimento",
+        }
+        help_texts = {
+            "quantidade_parcelas": (
+                "Se houver diferença de centavos, ela será somada à última parcela."
+            ),
+        }
+        widgets = {
+            "valor_total": forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}),
+            "quantidade_parcelas": forms.NumberInput(attrs={"min": "1", "step": "1"}),
+            "primeiro_vencimento": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["cliente"].queryset = Cliente.objects.filter(ativo=True).order_by(
+            "nome",
+            "pk",
+        )
+        self.fields["cliente"].empty_label = "Selecione um cliente"
