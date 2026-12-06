@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import DecimalField, F, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
@@ -69,6 +70,7 @@ def _parcelas_com_saldo():
     ).annotate(saldo_em_aberto=F("valor_original") - F("total_pago_valido"))
 
 
+@login_required
 def dashboard(request):
     hoje = timezone.localdate()
     parcelas = _parcelas_com_saldo()
@@ -184,6 +186,7 @@ def dashboard(request):
     )
 
 
+@login_required
 def clientes_lista(request):
     query = request.GET.get("q", "").strip()
     clients = Cliente.objects.all()
@@ -204,6 +207,8 @@ def clientes_lista(request):
     )
 
 
+@login_required
+@permission_required("core.add_cliente", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def cliente_criar(request):
     if request.method == "POST":
@@ -227,6 +232,7 @@ def cliente_criar(request):
     )
 
 
+@login_required
 def cliente_detalhes(request, pk):
     cliente = get_object_or_404(Cliente, pk=pk)
     return _render_page(
@@ -239,6 +245,8 @@ def cliente_detalhes(request, pk):
     )
 
 
+@login_required
+@permission_required("core.change_cliente", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def cliente_editar(request, pk):
     cliente = get_object_or_404(Cliente, pk=pk)
@@ -264,6 +272,8 @@ def cliente_editar(request, pk):
     )
 
 
+@login_required
+@permission_required("core.delete_cliente", raise_exception=True)
 @require_POST
 def cliente_excluir(request, pk):
     cliente = get_object_or_404(Cliente, pk=pk)
@@ -281,6 +291,7 @@ def cliente_excluir(request, pk):
     return redirect("clientes_lista")
 
 
+@login_required
 def vendas_lista(request):
     vendas = Venda.objects.select_related("cliente").order_by("-data_venda", "-pk")
     for venda in vendas:
@@ -297,6 +308,8 @@ def vendas_lista(request):
     )
 
 
+@login_required
+@permission_required("core.add_venda", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def venda_criar(request):
     if request.method == "POST":
@@ -322,6 +335,7 @@ def venda_criar(request):
     )
 
 
+@login_required
 def venda_detalhes(request, pk):
     venda = get_object_or_404(
         Venda.objects.select_related("cliente"),
@@ -347,6 +361,7 @@ def venda_detalhes(request, pk):
     )
 
 
+@login_required
 def pagamentos_lista(request):
     pagamentos = Pagamento.objects.select_related(
         "parcela__venda__cliente"
@@ -366,6 +381,8 @@ def pagamentos_lista(request):
     )
 
 
+@login_required
+@permission_required("core.add_pagamento", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def pagamento_criar(request):
     if request.method == "POST":
@@ -394,6 +411,7 @@ def pagamento_criar(request):
     )
 
 
+@login_required
 def inadimplencia_lista(request):
     hoje = timezone.localdate()
     atrasos = list(

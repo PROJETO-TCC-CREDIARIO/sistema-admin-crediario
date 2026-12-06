@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Entrar{% endblock %}
+{% block breadcrumb %}Entrar{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ACESSO ADMINISTRATIVO</p>
+        <h1>Entrar</h1>
+        <p class="page-description">Informe suas credenciais para acessar o sistema.</p>
+    </div>
+</section>
+<section class="panel form-panel">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+            <div class="form-field {% if form.username.errors %}has-error{% endif %}">
+                <label for="{{ form.username.id_for_label }}">Nome de usuário</label>
+                {{ form.username }}
+                {% for error in form.username.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
+            <div class="form-field {% if form.password.errors %}has-error{% endif %}">
+                <label for="{{ form.password.id_for_label }}">Senha</label>
+                {{ form.password }}
+                {% for error in form.password.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
+        </div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="form-actions">
+            <button class="button button-primary" type="submit">Entrar</button>
+        </div>
+    </form>
+</section>
+{% endblock %}
