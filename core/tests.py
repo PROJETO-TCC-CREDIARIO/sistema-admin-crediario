@@ -14,7 +14,12 @@ from django.utils import timezone
 
 from core.models import Cliente, Pagamento, Parcela, Venda
 
-from crediario.settings import _get_env_bool, _get_env_hosts, _get_secret_key
+from crediario.settings import (
+    _get_env_bool,
+    _get_env_hosts,
+    _get_env_int,
+    _get_secret_key,
+)
 
 
 class AuthenticatedTestCase(TestCase):
@@ -342,6 +347,17 @@ class EnvironmentSettingsTests(SimpleTestCase):
         with patch.dict(os.environ, {"TEST_DEBUG": "sometimes"}):
             with self.assertRaises(ImproperlyConfigured):
                 _get_env_bool("TEST_DEBUG", False)
+
+    def test_integer_settings_reject_invalid_or_negative_values(self):
+        with patch.dict(os.environ, {"TEST_SECONDS": "3600"}):
+            self.assertEqual(_get_env_int("TEST_SECONDS", 0), 3600)
+
+        for value in ("invalid", "-1"):
+            with self.subTest(value=value), patch.dict(
+                os.environ, {"TEST_SECONDS": value}
+            ):
+                with self.assertRaises(ImproperlyConfigured):
+                    _get_env_int("TEST_SECONDS", 0)
 
     def test_allowed_hosts_are_split_and_empty_values_rejected(self):
         with patch.dict(os.environ, {"TEST_HOSTS": "example.com, localhost ,, "}):
