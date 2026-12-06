@@ -896,6 +896,19 @@ class PagamentoViewsTests(AuthenticatedTestCase):
         self.assertEqual(self.parcela.saldo, Decimal("0.00"))
         self.assertEqual(self.parcela.situacao, Parcela.SITUACAO_PAGA)
 
+    def test_pagamento_total_em_uma_operacao_quita_venda_e_parcela(self):
+        response = self.registrar("100.00", follow=False)
+
+        self.assertRedirects(response, reverse("pagamentos_lista"))
+        self.parcela.refresh_from_db()
+        self.venda.refresh_from_db()
+        self.assertEqual(Pagamento.objects.filter(parcela=self.parcela).count(), 1)
+        self.assertEqual(self.parcela.total_pago, Decimal("100.00"))
+        self.assertEqual(self.parcela.saldo, Decimal("0.00"))
+        self.assertEqual(self.parcela.situacao, Parcela.SITUACAO_PAGA)
+        self.assertEqual(self.venda.saldo_total, Decimal("0.00"))
+        self.assertEqual(self.venda.situacao, "quitada")
+
     def test_rejeita_valores_zero_negativos_e_acima_do_saldo(self):
         for valor in ("0.00", "-1.00", "100.01"):
             with self.subTest(valor=valor):
